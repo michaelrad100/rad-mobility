@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rad Mobility</title>
 <!-- Add 0.1 with every change merged to main (2.9 is followed by 3.0); shown at the bottom of the app and used by the update notice. -->
-<meta name="version" content="4.0">
+<meta name="version" content="4.1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -86,6 +86,7 @@
   .focus small { font-weight: 400; }
   #knee-note { margin: -4px 0 16px; font-size: 14px; line-height: 1.45; }
   #focus-end { display: block; margin-bottom: 4px; }
+  #daily-pick { order: 1; margin-left: auto; min-height: 40px; text-decoration: underline; color: var(--fg); }
 
   [hidden] { display: none !important; }
   /* video card */
@@ -413,6 +414,7 @@
   </div>
   <div id="knee-note" hidden>
     <strong id="focus-end"></strong>
+    Choose what feels right. Other videos are optional.
     Keep movements comfortable. Stop if pain or swelling increases. See a clinician if swelling persists.
     Seek urgent care for severe pain, knee locking or inability to bear weight.
   </div>
@@ -453,6 +455,7 @@
     <div class="channel" id="channel"></div>
     <div class="title" id="title">Loading…</div>
     <div class="links">
+      <button id="daily-pick" hidden>Back to today’s pick</button>
       <button class="thumb" id="up" aria-label="Thumbs up — show this more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 10.5V20H4.5a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1H7zm0 0l3.6-6.3a1.6 1.6 0 0 1 2.9 1.1L12.8 9h5.6a2 2 0 0 1 2 2.4l-1.4 6.8a2.2 2.2 0 0 1-2.2 1.8H7"/></svg></button>
       <button class="thumb" id="down" aria-label="Thumbs down — don't show again"><svg style="transform:rotate(180deg)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 10.5V20H4.5a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1H7zm0 0l3.6-6.3a1.6 1.6 0 0 1 2.9 1.1L12.8 9h5.6a2 2 0 0 1 2 2.4l-1.4 6.8a2.2 2.2 0 0 1-2.2 1.8H7"/></svg></button>
     </div>
@@ -753,31 +756,84 @@
 
   // An optional, repeatable playlist. Never include these IDs in General refill counts.
   const kneeVideos = [
-    ["AmpUL3sOz5g", "Early knee exercises – part 1", "Cambridge University Hospitals NHS", "3:52"],
+    ["9WoINw8UVbg", "Knee and hip isometrics", "AskDoctorJo", "3:14"],
+    ["dPf8_MgS1aI", "Heel slides on your back", "www.sportsinjuryclinic.net", "1:06"],
+    ["g9FtnmsIYgI", "Side-lying outer leg lift", "Baptist Health", "0:39"],
     ["tGUGQ6xH5RM", "Quad sets – real-time routine", "AskDoctorJo", "3:05"],
+    ["6aNw_BlmUq4", "Seated march", "Catalyst Physical Therapy", "2:31"],
+    ["vA78D3WAeyQ", "Knee extension over a towel", "NHS University Hospitals Plymouth Physiotherapy", "0:32"],
+    ["KxfFzSOAT7g", "Ankle pumps", "Michigan Medicine", "0:23"],
+    ["AmpUL3sOz5g", "Early knee exercises – part 1", "Cambridge University Hospitals NHS", "3:52"],
+    ["ouuk6Ju_f9U", "Pillow squeeze", "Baptist Health", "0:36"],
+    ["U4L_6JEv9Jg", "Straight leg raises", "Baptist Health", "0:42"],
+    ["ohvR3shCV90", "Seated heel and toe raises", "AskDoctorJo", "0:26"],
+    ["NJv1hKZJsMY", "Hamstring sets", "AskDoctorJo", "0:29"],
+    ["iJrkTJG0vtU", "Outward thigh press with a belt", "AskDoctorJo", "0:49"],
+    ["VuJZ6dqMf8M", "Seated knee extension", "AskDoctorJo", "0:26"],
+    ["6nETR1lWX6A", "Glute squeeze", "Michigan Medicine", "0:22"],
+    ["A7fcobCVppc", "Assisted heel slide", "TSAOG Orthopaedics & Spine", "1:38"],
+    ["lhwT35sshrI", "Side-lying inner leg lift", "Baptist Health", "0:40"],
+    ["5TUK4uT2nnw", "Quad sets with an optional towel", "TSAOG Orthopaedics & Spine", "0:57"],
+    ["6gOv516iooU", "Seated hip flexion", "AskDoctorJo", "0:22"],
+    ["68uVN8s-Js0", "Straight leg lift from sitting", "NHS University Hospitals Plymouth Physiotherapy", "0:17"],
+    ["1L_19ECNpX4", "Seated heel raises", "TSAOG Orthopaedics & Spine", "0:41"],
+    ["IF5eDfb8afM", "Quad sets with a towel", "Baptist Health", "0:48"],
   ];
   const focusDuration = 14 * 864e5;
-  let kneeUntil = store.get("kneeUntil", 0), focusTimer;
+  let kneeUntil = store.get("kneeUntil", 0), focusTimer, focusDate;
+  // Take one slot per local calendar date, even across daylight saving changes.
+  function calendarDay(ms) {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
+  }
+  function kneePick(afterId) {
+    const count = kneeVideos.length;
+    const available = v => !blocked.has(v[0]);
+    const current = kneeVideos.findIndex(v => v[0] === afterId);
+    if (current >= 0) {
+      // Browse backwards so the first alternatives aren't tomorrow's picks.
+      for (let step = 1; step <= count; step++) {
+        const v = kneeVideos[(current + count - step) % count];
+        if (available(v)) return v;
+      }
+      return null;
+    }
+    const start = calendarDay(kneeUntil - focusDuration);
+    const offset = start % count;
+    const order = kneeVideos.slice(offset).concat(kneeVideos.slice(0, offset));
+    // Fill disliked slots from the far end, leaving other dates in place.
+    const eligible = order.filter(available);
+    if (!eligible.length) return null;
+    const day = Math.max(0, calendarDay(Date.now()) - start) % eligible.length;
+    if (available(order[day])) return order[day];
+    const holes = order.slice(0, day).filter(v => !available(v)).length;
+    return eligible[eligible.length - 1 - holes];
+  }
+  $("daily-pick").onclick = () => selectVideo();
   function paintFocus() {
     clearTimeout(focusTimer);
-    const remaining = kneeUntil - Date.now();
+    const now = Date.now(), remaining = kneeUntil - now;
     if (kneeUntil && !(Number.isFinite(kneeUntil) && remaining > 0 && remaining <= focusDuration)) {
       kneeUntil = 0; store.set("kneeUntil", 0);
     }
     $("general").setAttribute("aria-pressed", String(!kneeUntil));
     $("knee").setAttribute("aria-pressed", String(!!kneeUntil));
     $("knee-note").hidden = !kneeUntil;
+    $("daily-pick").hidden = true;
     if (kneeUntil) {
       const end = new Date(kneeUntil).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-      $("focus-end").textContent = `Two gentle videos repeat until ${end}.`;
-      focusTimer = setTimeout(expireFocus, remaining);
+      $("focus-end").textContent = `One daily pick until ${end} · ${kneeVideos.length} videos`;
+      focusDate = calendarDay(now);
+      const midnight = new Date(now).setHours(24, 0, 0, 0);
+      focusTimer = setTimeout(refreshFocus, Math.min(remaining, midnight - now));
     }
   }
-  function expireFocus() {
-    if (!kneeUntil || Date.now() < kneeUntil) return;
+  function refreshFocus() {
+    if (!kneeUntil || (Date.now() < kneeUntil && focusDate === calendarDay(Date.now()))) return;
+    // Never interrupt a playing or paused video at midnight or expiry.
+    if (!$("card").classList.contains("playing")) return selectVideo();
     paintFocus();
-    // Let a routine already in progress finish before returning to General.
-    if (!$("card").classList.contains("playing")) selectVideo();
+    $("daily-pick").hidden = !kneeUntil;
   }
   function changeFocus(on) {
     if (on === !!kneeUntil) return;
@@ -788,10 +844,9 @@
   $("general").onclick = () => changeFocus(false);
   $("knee").onclick = () => changeFocus(true);
 
-  function pick(excludeId, focus = false) {
-    const videos = focus ? kneeVideos : pool(mode);
-    // Keep completion history intact, but skip cooldowns for this short playlist.
-    const id = Rotation.choose(videos.map(v => v[0]), { shown: lastShown, watched: focus ? {} : watched, liked: marks.liked, blocked: marks.blocked }, excludeId);
+  function pick(excludeId) {
+    const videos = pool(mode);
+    const id = Rotation.choose(videos.map(v => v[0]), { shown: lastShown, watched, liked: marks.liked, blocked: marks.blocked }, excludeId);
     return videos.find(v => v[0] === id) || null;
   }
 
@@ -818,7 +873,7 @@
           if (request !== selection) return;
           applySynced(result.data);
         }
-        v = pick(excludeId, true);
+        v = kneePick(excludeId);
       } else if (syncToken) {
         // The server merges completions and records the offer for variety, without counting it as watched.
         const result = await api("/recommend", { mode, baseIds: VIDEOS[mode].map(v => v[0]), ids: pool(mode).map(v => v[0]), excludeId, data: localData() });
@@ -861,6 +916,12 @@
     lastShown[v[0]] = Math.max(Date.now(), ...Object.values(lastShown).map(at => at + 1)); store.set("lastShown", lastShown);
     recordAppearance(v); queueSync();
     $("channel").textContent = v[2];
+    if (kneeUntil) {
+      const primary = v[0] === kneePick()?.[0];
+      $("daily-pick").hidden = primary;
+      const label = replay ? "Library replay" : primary ? "Today’s pick" : "Optional alternative";
+      $("channel").textContent = [label, v[3], v[2]].filter(Boolean).join(" · ");
+    }
     $("up").classList.toggle("on", liked.has(v[0]));
     $("title").textContent = v[1];
     $("len").textContent = v[3];
@@ -945,11 +1006,14 @@
     if (pendingSeek !== null && Date.now() - pendingSeekAt < 2000 && Math.abs(at - pendingSeek) > 2) return pendingSeek;
     pendingSeek = null; return at;
   }
+  // A short demonstration should not offer completion at the start.
+  const finishWindow = duration => video && kneeVideos.some(v => v[0] === video[0])
+    ? Math.min(30, duration * 0.2) : 30;
   function updateTransport() {
     if (!ready || !video) return;
     const duration = player.getDuration(), at = seekPosition();
     const disabled = !duration || hushed;
-    $("finish-routine").hidden = disabled || duration - at > 30 || duration - at < 0;
+    $("finish-routine").hidden = disabled || duration - at > finishWindow(duration) || duration - at < 0;
     $("seek-back").disabled = $("seek-ahead").disabled = $("timeline").disabled = disabled;
     $("timeline").max = Math.floor(duration || 0);
     if (!scrubbing) $("timeline").value = Math.floor(at);
@@ -984,7 +1048,7 @@
   $("finish-routine").onclick = () => {
     if (!ready || !video || hushed || $("finish-routine").hidden) return;
     const remaining = player.getDuration() - seekPosition();
-    if (!player.getDuration() || remaining < 0 || remaining > 30) return;
+    if (!player.getDuration() || remaining < 0 || remaining > finishWindow(player.getDuration())) return;
     $("finish-routine").hidden = true;
     // Use the normal completion path so history, time, sync and badges all count.
     markDone();
@@ -1391,7 +1455,7 @@
     if (document.hidden) { if (syncTimer) sync(true); return; }   // send anything still waiting before the app sleeps
     renderWeek(); applyMode();   // refresh date + morning/afternoon greeting
     checkFinished(); checkUpdate(); sync();
-    if (autoMode() === lastAuto) return expireFocus();
+    if (autoMode() === lastAuto) return refreshFocus();
     mode = lastAuto = autoMode(); applyMode(); selectVideo();
   });
 
@@ -1531,7 +1595,7 @@
     try {
       const { token } = await how();
       syncToken = token; store.set("syncToken", token);
-      await next();   // reserve using the signed-in account before showing another routine
+      await selectVideo(kneeUntil ? undefined : video && video[0]);
       await sync();   // this device's history goes up, everything else comes down
       BADGES.filter(b => b.test(stats())).forEach(b => earned.add(b.id));
       closeAcct(); paintAcct(); toast("Signed in. Your history is saved.");

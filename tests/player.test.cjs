@@ -625,10 +625,11 @@ test('time and text filters compose across recent, liked and added lists',()=>{
  assert.equal(a.context.libraryItems('Fixture Creator').length,3); // both-pool routine is one row
 });
 
-const kneeIds = ['AmpUL3sOz5g', 'tGUGQ6xH5RM'];
+const kneeRows = JSON.parse(html.match(/const kneeVideos = (\[[\s\S]*?\]);/)[1].replace(/,\s*\]$/, ']'));
+const kneeIds = kneeRows.map(v => v[0]);
 const fortnight = 14 * 86400000;
 
-test('Knee focus repeats completed videos across AM/PM and returns to the current General pool', () => {
+test('AM/PM share a daily pick, optional completions count, and General resumes the current pool', () => {
   const a = app({signedIn:false});
   const original = a.selected();
   a.get('up').onclick();
@@ -641,18 +642,23 @@ test('Knee focus repeats completed videos across AM/PM and returns to the curren
   assert.ok(kneeIds.includes(first));
   a.context.markDone();
   a.get('mode').onclick();
+  assert.equal(a.selected(), first);
+  a.get('next').onclick();
   const second = a.selected();
   assert.ok(kneeIds.includes(second) && second !== first);
   a.context.markDone();
-  a.get('next').onclick();
+  assert.equal(a.get('daily-pick').hidden, false);
+  a.get('daily-pick').onclick();
   assert.equal(a.selected(), first);
-  assert.deepEqual(Object.values(a.stored('time'))[0], {AmpUL3sOz5g:232, tGUGQ6xH5RM:185});
+  assert.equal(a.get('daily-pick').hidden, true);
+  const seconds = id => kneeRows.find(v => v[0] === id)[3].split(':').reduce((a,b) => a*60 + Number(b),0);
+  assert.deepEqual(Object.values(a.stored('time'))[0], {[first]:seconds(first), [second]:seconds(second)});
   assert.deepEqual(Object.values(a.stored('sessions'))[0], ['morning','evening']);
   a.get('general').onclick();
   assert.equal(a.stored('kneeUntil'), 0);
   assert.ok(a.context.VIDEOS.evening.some(v => v[0] === a.selected()));
   assert.ok(a.stored('liked').includes(original));
-  assert.ok(kneeIds.every(id => a.stored('watched')[id]));
+  assert.ok([first,second].every(id => a.stored('watched')[id]));
   assert.equal(a.get('knee-note').hidden, true);
 });
 
@@ -675,7 +681,7 @@ test('Knee focus survives reload, never renews on next, and expires on an open p
 
 test('signed-in focus merges dislikes before repeat selection and never requests a refill', async () => {
   const a = app({seed:{kneeUntil:Date.now()+50000}});
-  const data = {days:{}, time:{}, shown:{}, liked:{}, blocked:{[kneeIds[0]]:[1,1]}, watched:{[kneeIds[1]]:1}};
+  const data = {days:{}, time:{}, shown:{}, liked:{}, blocked:Object.fromEntries(kneeIds.filter(id=>id!==kneeIds[1]).map(id=>[id,[1,1]])), watched:{[kneeIds[1]]:1}};
   assert.equal(a.selected(), undefined);
   await a.respond({data});
   assert.equal(a.selected(), kneeIds[1]);
@@ -733,4 +739,73 @@ test('expansion preserves the YouTube frame, paused position and history when br
     assert.deepEqual(a.seeks, []);
     assert.equal(a.playCalls(), 0);
   }
+});
+
+test('22 distinct knee videos match the reviewed sources and stay outside both General catalogs', () => {
+  const a = app({signedIn:false});
+  const doc = fs.readFileSync(path.join(root,'docs/knee-videos.md'),'utf8');
+  assert.equal(new Set(kneeIds).size,22);
+  for (const [id, title, creator, length] of kneeRows) {
+    assert.match(id,/^[\w-]{11}$/);
+    assert.ok(title && creator && /^\d+:\d\d$/.test(length));
+    assert.ok(doc.includes('watch?v=' + id + ')'));
+    assert.ok(!Object.values(a.context.VIDEOS).flat().some(v=>v[0]===id));
+  }
+});
+
+test('14 distinct local dates agree across account states despite browsing and completed videos', async () => {
+  const start = new Date(2026,2,5,12);
+  const end = +start + fortnight;
+  for (const n of [0, 8]) {
+    const blocked = kneeIds.slice(0,n);
+    const seed = {blocked, watched:Object.fromEntries(kneeIds.map(id=>[id,1]))};
+    const guest = app({signedIn:false, seed});
+    const account = app({seed});
+    await account.recommend();
+    // The account mock echoes the locally merged blocked set on focus requests.
+    const picks = new Set();
+    for (let day=0;day<14;day++) {
+      const now = new Date(start); now.setDate(now.getDate()+day);
+      for (const a of [guest,account]) {
+        a.context.Date.now = () => +now;
+        if (!day) a.get('knee').onclick(); else a.context.refreshFocus();
+      }
+      await account.respond({data:{...account.local(),blocked:guest.local().blocked}});
+      const primary = guest.selected();
+      assert.ok(kneeIds.includes(primary) && !blocked.includes(primary));
+      assert.equal(account.selected(),primary);
+      assert.ok(!picks.has(primary));
+      picks.add(primary);
+      for (let j=0;j<=day%4;j++) guest.get('next').onclick();
+      assert.notEqual(guest.selected(),primary);
+      assert.equal(guest.stored('kneeUntil'),end);
+      assert.equal(account.stored('kneeUntil'),end);
+    }
+    assert.equal(picks.size,14);
+    assert.ok(account.requests.slice(1).every(r=>r.url.endsWith('/sync')));
+  }
+});
+
+test('Next visits all 22 once, excludes dislikes, and reload returns to today’s pick', () => {
+  const a=app({signedIn:false});
+  a.get('knee').onclick();
+  const first=a.selected(), seen=new Set();
+  for(let i=0;i<22;i++){ seen.add(a.selected()); a.get('next').onclick(); }
+  assert.equal(seen.size,22);
+  assert.equal(a.selected(),first);
+  a.get('next').onclick();
+  const skipped=a.selected();
+  a.get('down').onclick();
+  for(let i=0;i<22;i++){assert.notEqual(a.selected(),skipped);a.get('next').onclick();}
+  const seed=Object.fromEntries(['blocked','kneeUntil','videoTimeline','lastShown'].map(key=>[key,a.stored(key)]));
+  assert.equal(app({signedIn:false,seed}).selected(),first);
+});
+
+test('short demos use the 80 percent threshold before offering Finish', () => {
+  const a=app({signedIn:false,seed:{kneeUntil:Date.now()+50000}});
+  a.context.show(kneeRows.find(v=>v[0]==='68uVN8s-Js0'),false);
+  a.construct(); a.ready(); a.duration(17); a.position(2); a.state(1); a.tick();
+  assert.equal(a.get('finish-routine').hidden,true);
+  a.position(14); a.tick();
+  assert.equal(a.get('finish-routine').hidden,false);
 });

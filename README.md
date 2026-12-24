@@ -10,22 +10,15 @@ YouTube's native fullscreen button is enabled. Expanding from the app's own size
 
 Run `node --test tests/*.test.cjs` for player and history tests. With Playwright and its browsers available, run `node tests/fullscreen.browser.cjs webkit` and `node tests/fullscreen.browser.cjs chromium` for offline checks of frame bounds, safe insets, controls and rotation. These use a blank embed. For live validation, play a routine on a wide phone, rotate both ways and check that the entire picture stays inside the screen. Pause, resize and confirm the position and controls remain intact.
 
-## Optional Knee focus (3.9)
+## Optional Knee focus (4.1)
 
-Choose **Knee focus** above the player to repeat two short videos in both morning and evening. Choose **General** to return early. The filter expires 14 days after activation on this device. The date controls video selection only. It provides no recovery timeline or automatic exercise progression.
+Choose **Knee focus** above the player for a daily pick from [22 reviewed videos](docs/knee-videos.md). The mix includes short demonstrations and several longer sequences. Some teach the same movement with different cues or positions. Choose **Show me another** to browse alternatives, or **Back to today’s pick** to return. Each video is optional. The order carries no exercise progression or daily workload.
 
-| Video | Duration | Source and movement |
-| --- | --- | --- |
-| [Early knee exercises – part 1](https://youtu.be/AmpUL3sOz5g) | 3:52 | [Cambridge University Hospitals NHS transcript](https://www.cuh.nhs.uk/our-services/physiotherapy-outpatients/outpatient-physio-resources/resources/knee/early-knee-exercises/) covers supported knee movement, thigh activation, straight leg raises and seated extension. |
-| [Best Knee Pain Relief Exercise - Real-time Routine](https://youtu.be/tGUGQ6xH5RM) | 3:05 | [Ask Doctor Jo](https://www.askdoctorjo.com/video/best-knee-pain-relief-exercise-real-time-routine/) demonstrates quad sets. The app uses a descriptive title. |
+Both morning and evening use the same local calendar date. The date selects a slot in a fixed rotation. Skips, likes, completions and replays never advance that schedule. Alternatives cycle in reverse order so the next few days stay fresh. Disliked slots use available videos from the other end of the list. With at least 14 eligible videos and unchanged preferences, 14 consecutive dates give 14 distinct picks.
 
-The exercise selection follows the hospital transcript and physiotherapist's description. YouTube metadata confirmed IDs, creators, durations and embedding permission. See [NHS knee pain guidance](https://www.nhs.uk/symptoms/knee-pain/) for urgent symptoms.
+**General** returns immediately to the regular rotation. The existing device-local `kneeUntil` deadline still expires exactly 14 days after activation. Upgrading or browsing never restarts it. A video in progress can finish across midnight or expiry. Short clips offer Finish in the last 20% or 30 seconds, whichever is shorter.
 
-The device stores only the filter deadline in `kneeUntil`. Likes, dislikes, appearances and completions use the existing history and sync paths. Signed-in devices wait for `/sync` before choosing from the two videos by least recent offer, respecting dislikes even after both videos are completed. The playlist never goes to `/recommend`, so it cannot trigger a refill. Explicit library replay remains available. General selection is unchanged.
-
-## App icon (3.6)
-
-The Reach logo uses a flexible lowercase r on the app's sunrise palette. `icon.svg` is the editable source; `icon.png` is the 512px app/favicon export and `apple-touch-icon.png` is the 180px home-screen export. Both PNGs have opaque, square backgrounds; the device supplies the rounded icon mask. Icon and manifest URLs are versioned so browsers request the new artwork.
+Signed-in devices wait for `/sync` before using the same picker as guests. History, time, likes and dislikes use the normal sync paths. The focus playlist stays outside `/recommend` and does not create refill requests.
 
 ## Video rotation (3.4)
 
