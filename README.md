@@ -2,6 +2,19 @@
 
 A daily regular-mobility and evening wind-down routine at https://michaelrad.me/mobility/.
 
+## Optional Knee focus (3.9)
+
+Choose **Knee focus** above the player to repeat two short videos in both morning and evening. Choose **General** to return early. The filter expires 14 days after activation on this device. The date controls video selection only. It provides no recovery timeline or automatic exercise progression.
+
+| Video | Duration | Source and movement |
+| --- | --- | --- |
+| [Early knee exercises – part 1](https://youtu.be/AmpUL3sOz5g) | 3:52 | [Cambridge University Hospitals NHS transcript](https://www.cuh.nhs.uk/our-services/physiotherapy-outpatients/outpatient-physio-resources/resources/knee/early-knee-exercises/) covers supported knee movement, thigh activation, straight leg raises and seated extension. |
+| [Best Knee Pain Relief Exercise - Real-time Routine](https://youtu.be/tGUGQ6xH5RM) | 3:05 | [Ask Doctor Jo](https://www.askdoctorjo.com/video/best-knee-pain-relief-exercise-real-time-routine/) demonstrates quad sets. The app uses a descriptive title. |
+
+The exercise selection follows the hospital transcript and physiotherapist's description. YouTube metadata confirmed IDs, creators, durations and embedding permission. See [NHS knee pain guidance](https://www.nhs.uk/symptoms/knee-pain/) for urgent symptoms.
+
+The device stores only the filter deadline in `kneeUntil`. Likes, dislikes, appearances and completions use the existing history and sync paths. Signed-in devices wait for `/sync` before choosing from the two videos by least recent offer, respecting dislikes even after both videos are completed. The playlist never goes to `/recommend`, so it cannot trigger a refill. Explicit library replay remains available. General selection is unchanged.
+
 ## App icon (3.6)
 
 The Reach logo uses a flexible lowercase r on the app's sunrise palette. `icon.svg` is the editable source; `icon.png` is the 512px app/favicon export and `apple-touch-icon.png` is the 180px home-screen export. Both PNGs have opaque, square backgrounds; the device supplies the rounded icon mask. Icon and manifest URLs are versioned so browsers request the new artwork.

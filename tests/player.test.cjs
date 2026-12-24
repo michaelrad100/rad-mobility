@@ -624,3 +624,87 @@ test('time and text filters compose across recent, liked and added lists',()=>{
  a.get('library-time').value='all';a.get('library-time').onchange();
  assert.equal(a.context.libraryItems('Fixture Creator').length,3); // both-pool routine is one row
 });
+
+const kneeIds = ['AmpUL3sOz5g', 'tGUGQ6xH5RM'];
+const fortnight = 14 * 86400000;
+
+test('Knee focus repeats completed videos across AM/PM and returns to the current General pool', () => {
+  const a = app({signedIn:false});
+  const original = a.selected();
+  a.get('up').onclick();
+  const now = Date.now();
+  a.context.Date.now = () => now;
+  a.get('knee').onclick();
+  assert.equal(a.stored('kneeUntil'), now + fortnight);
+  assert.equal(a.get('knee-note').hidden, false);
+  const first = a.selected();
+  assert.ok(kneeIds.includes(first));
+  a.context.markDone();
+  a.get('mode').onclick();
+  const second = a.selected();
+  assert.ok(kneeIds.includes(second) && second !== first);
+  a.context.markDone();
+  a.get('next').onclick();
+  assert.equal(a.selected(), first);
+  assert.deepEqual(Object.values(a.stored('time'))[0], {AmpUL3sOz5g:232, tGUGQ6xH5RM:185});
+  assert.deepEqual(Object.values(a.stored('sessions'))[0], ['morning','evening']);
+  a.get('general').onclick();
+  assert.equal(a.stored('kneeUntil'), 0);
+  assert.ok(a.context.VIDEOS.evening.some(v => v[0] === a.selected()));
+  assert.ok(a.stored('liked').includes(original));
+  assert.ok(kneeIds.every(id => a.stored('watched')[id]));
+  assert.equal(a.get('knee-note').hidden, true);
+});
+
+test('Knee focus survives reload, never renews on next, and expires on an open page or cold start', () => {
+  const kneeUntil = Date.now() + 50000;
+  const a = app({signedIn:false, seed:{kneeUntil}});
+  assert.ok(kneeIds.includes(a.selected()));
+  a.context.Date.now = () => kneeUntil - 1;
+  a.get('knee').onclick();
+  a.get('next').onclick();
+  assert.equal(a.stored('kneeUntil'), kneeUntil);
+  a.context.Date.now = () => kneeUntil;
+  a.timeout(1);
+  assert.equal(a.stored('kneeUntil'), 0);
+  assert.ok(a.context.VIDEOS.morning.some(v => v[0] === a.selected()));
+  const b = app({signedIn:false, seed:{kneeUntil:Date.now()-1}});
+  assert.ok(!kneeIds.includes(b.selected()));
+  assert.equal(b.stored('kneeUntil'), 0);
+});
+
+test('signed-in focus merges dislikes before repeat selection and never requests a refill', async () => {
+  const a = app({seed:{kneeUntil:Date.now()+50000}});
+  const data = {days:{}, time:{}, shown:{}, liked:{}, blocked:{[kneeIds[0]]:[1,1]}, watched:{[kneeIds[1]]:1}};
+  assert.equal(a.selected(), undefined);
+  await a.respond({data});
+  assert.equal(a.selected(), kneeIds[1]);
+  a.get('up').onclick();
+  a.get('next').onclick();
+  assert.equal(a.requests[1].body.data.liked[kneeIds[1]][0], 1);
+  assert.equal(Object.values(a.requests[1].body.data.timeline)[0].videoId, kneeIds[1]);
+  await a.respond({data:a.requests[1].body.data});
+  assert.equal(a.selected(), kneeIds[1]);
+  a.get('down').onclick();
+  await a.respond({data:a.requests[2].body.data});
+  assert.equal(a.get('card').hidden, true);
+  assert.ok(a.requests.every(r => r.url.endsWith('/sync') && !('kneeUntil' in r.body.data)));
+  a.get('general').onclick();
+  assert.ok(a.requests.at(-1).url.endsWith('/recommend'));
+  assert.ok(kneeIds.every(id => !a.requests.at(-1).body.baseIds.includes(id)));
+  const id = await a.recommend();
+  assert.equal(a.selected(), id);
+});
+
+test('a late General offer cannot replace focus, and a failed sync cannot fall through to General', async () => {
+  const a = app();
+  a.get('knee').onclick();
+  await a.recommend();
+  assert.equal(a.selected(), undefined);
+  await a.respond({}, 503);
+  assert.equal(a.get('card').hidden, true);
+  a.get('next').onclick();
+  await a.respond({data:a.local()});
+  assert.ok(kneeIds.includes(a.selected()));
+  assert.ok(a.requests.slice(1).every(r => r.url.endsWith('/sync')));
+});
