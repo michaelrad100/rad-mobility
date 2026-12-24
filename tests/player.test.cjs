@@ -708,3 +708,29 @@ test('a late General offer cannot replace focus, and a failed sync cannot fall t
   assert.ok(kneeIds.includes(a.selected()));
   assert.ok(a.requests.slice(1).every(r => r.url.endsWith('/sync')));
 });
+
+test('expansion preserves the YouTube frame, paused position and history when browser fullscreen is unavailable or denied', async () => {
+  const a = playingApp(), card = a.get('card'), frame = a.get('yt');
+  assert.equal(frame.allowFullscreen, true);
+  assert.equal(new URL(frame.src).searchParams.get('fs'), '1');
+  a.state(2);
+  const timeline = a.stored('videoTimeline');
+  const toggle = a.get('size-btn').onclick;
+  for (const supported of [false, true]) {
+    let requested = false;
+    a.context.document.fullscreenEnabled = supported;
+    card.requestFullscreen = async () => { requested = true; throw new Error('Unavailable'); };
+    await toggle();
+    assert.equal(card.classList.contains('big'), false);
+    await toggle();
+    assert.equal(requested, supported);
+    assert.equal(card.classList.contains('big'), true);
+    assert.equal(a.get('yt'), frame);
+    assert.equal(a.get('paused').classList.contains('show'), true);
+    assert.deepEqual(a.stored('videoTimeline'), timeline);
+    assert.equal(a.instances.length, 1);
+    assert.deepEqual(a.cues, []);
+    assert.deepEqual(a.seeks, []);
+    assert.equal(a.playCalls(), 0);
+  }
+});

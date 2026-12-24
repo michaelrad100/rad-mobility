@@ -2,6 +2,14 @@
 
 A daily regular-mobility and evening wind-down routine at https://michaelrad.me/mobility/.
 
+## Fullscreen viewing (4.0)
+
+Automatic expansion fits the existing YouTube iframe above a compact control row inside the screen's safe area. YouTube preserves the source proportions with black bars when needed. Rotation and browser toolbar changes resize the same iframe. The previous wide-phone zoom and negative offsets have been removed.
+
+YouTube's native fullscreen button is enabled. Expanding from the app's own size button requests browser fullscreen where supported. The same fitted layout works when that request is unavailable or denied. Exiting YouTube fullscreen restores the previous layout. Use the shrink button to return to the card.
+
+Run `node --test tests/*.test.cjs` for player and history tests. With Playwright and its browsers available, run `node tests/fullscreen.browser.cjs webkit` and `node tests/fullscreen.browser.cjs chromium` for offline checks of frame bounds, safe insets, controls and rotation. These use a blank embed. For live validation, play a routine on a wide phone, rotate both ways and check that the entire picture stays inside the screen. Pause, resize and confirm the position and controls remain intact.
+
 ## Optional Knee focus (3.9)
 
 Choose **Knee focus** above the player to repeat two short videos in both morning and evening. Choose **General** to return early. The filter expires 14 days after activation on this device. The date controls video selection only. It provides no recovery timeline or automatic exercise progression.
