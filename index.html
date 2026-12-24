@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rad Mobility</title>
 <!-- Add 0.1 with every change merged to main (2.9 is followed by 3.0); shown at the bottom of the app and used by the update notice. -->
-<meta name="version" content="3.8">
+<meta name="version" content="3.9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -80,6 +80,12 @@
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); flex-shrink: 0; margin-top: 6px;
   }
   .mode svg { width: 19px; height: 19px; }
+  .focus { display: flex; padding: 3px; border-radius: 24px; background: var(--faint); margin: -4px 0 16px; }
+  .focus button { flex: 1; min-height: 40px; border-radius: 22px; font-size: 14px; font-weight: 550; }
+  .focus button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .focus small { font-weight: 400; }
+  #knee-note { margin: -4px 0 16px; font-size: 14px; line-height: 1.45; }
+  #focus-end { display: block; margin-bottom: 4px; }
 
   [hidden] { display: none !important; }
   /* video card */
@@ -378,6 +384,16 @@
       <button class="mode" id="mode" aria-label="Switch morning / evening"></button>
     </div>
   </header>
+
+  <div class="focus" role="group" aria-label="Video rotation">
+    <button id="general" aria-pressed="true">General</button>
+    <button id="knee" aria-pressed="false">Knee focus <small>· 14 days</small></button>
+  </div>
+  <div id="knee-note" hidden>
+    <strong id="focus-end"></strong>
+    Keep movements comfortable. Stop if pain or swelling increases. See a clinician if swelling persists.
+    Seek urgent care for severe pain, knee locking or inability to bear weight.
+  </div>
 
   <div class="player" id="card">
     <div id="yt"></div>
@@ -713,15 +729,53 @@
     })(start);
   }
 
-  // Shown/started cards stay in circulation. Only completion starts the repeat cooldown.
-  function pick(excludeId) {
-    const videos = pool(mode);
-    const id = Rotation.choose(videos.map(v => v[0]), { shown: lastShown, watched, liked: marks.liked, blocked: marks.blocked }, excludeId);
+  // An optional, repeatable playlist. Never include these IDs in General refill counts.
+  const kneeVideos = [
+    ["AmpUL3sOz5g", "Early knee exercises – part 1", "Cambridge University Hospitals NHS", "3:52"],
+    ["tGUGQ6xH5RM", "Quad sets – real-time routine", "AskDoctorJo", "3:05"],
+  ];
+  const focusDuration = 14 * 864e5;
+  let kneeUntil = store.get("kneeUntil", 0), focusTimer;
+  function paintFocus() {
+    clearTimeout(focusTimer);
+    const remaining = kneeUntil - Date.now();
+    if (kneeUntil && !(Number.isFinite(kneeUntil) && remaining > 0 && remaining <= focusDuration)) {
+      kneeUntil = 0; store.set("kneeUntil", 0);
+    }
+    $("general").setAttribute("aria-pressed", String(!kneeUntil));
+    $("knee").setAttribute("aria-pressed", String(!!kneeUntil));
+    $("knee-note").hidden = !kneeUntil;
+    if (kneeUntil) {
+      const end = new Date(kneeUntil).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      $("focus-end").textContent = `Two gentle videos repeat until ${end}.`;
+      focusTimer = setTimeout(expireFocus, remaining);
+    }
+  }
+  function expireFocus() {
+    if (!kneeUntil || Date.now() < kneeUntil) return;
+    paintFocus();
+    // Let a routine already in progress finish before returning to General.
+    if (!$("card").classList.contains("playing")) selectVideo();
+  }
+  function changeFocus(on) {
+    if (on === !!kneeUntil) return;
+    kneeUntil = on ? Date.now() + focusDuration : 0;
+    store.set("kneeUntil", kneeUntil);
+    return selectVideo();
+  }
+  $("general").onclick = () => changeFocus(false);
+  $("knee").onclick = () => changeFocus(true);
+
+  function pick(excludeId, focus = false) {
+    const videos = focus ? kneeVideos : pool(mode);
+    // Keep completion history intact, but skip cooldowns for this short playlist.
+    const id = Rotation.choose(videos.map(v => v[0]), { shown: lastShown, watched: focus ? {} : watched, liked: marks.liked, blocked: marks.blocked }, excludeId);
     return videos.find(v => v[0] === id) || null;
   }
 
   let selection = 0;
   async function selectVideo(excludeId) {
+    paintFocus();
     const request = ++selection, requestedMode = mode;
     // Cover the old player immediately, including YouTube's end screen, while a new choice loads.
     video = null; reached = celebrated = false;
@@ -735,9 +789,18 @@
     $("next").disabled = true;
     try {
       let v;
-      if (syncToken) {
+      if (kneeUntil) {
+        // Merge account history and dislikes first. Only /recommend can request refills.
+        if (syncToken) {
+          const result = await api("/sync", { data: localData() });
+          if (request !== selection) return;
+          applySynced(result.data);
+        }
+        v = pick(excludeId, true);
+      } else if (syncToken) {
         // The server merges completions and records the offer for variety, without counting it as watched.
         const result = await api("/recommend", { mode, baseIds: VIDEOS[mode].map(v => v[0]), ids: pool(mode).map(v => v[0]), excludeId, data: localData() });
+        if (request !== selection) return;
         applySynced(result.data, result.id);
         v = pool(requestedMode).find(v => v[0] === result.id) || null;
       } else v = pick(excludeId);
@@ -766,9 +829,10 @@
       if (ready) player.stopVideo();
       setBig(false);
       $("channel").textContent = "";
-      const allBlocked = pool(mode).every(x => blocked.has(x[0]));
+      const choices = kneeUntil ? kneeVideos : pool(mode);
+      const allBlocked = choices.every(x => blocked.has(x[0]));
       $("title").textContent = allBlocked ? "You've thumbed-down everything here." : "You're all caught up on fresh routines.";
-      if (allBlocked) toast("Bring them all back?", () => { pool(mode).forEach(x => blocked.has(x[0]) && setBlocked(x[0], false)); next(); }, "Restore");
+      if (allBlocked) toast("Bring them all back?", () => { choices.forEach(x => blocked.has(x[0]) && setBlocked(x[0], false)); next(); }, "Restore");
       else toast("Try the other routine, or choose one of your favorites.");
       return;
     }
@@ -895,7 +959,11 @@
     const v = video;
     setBlocked(v[0], true); if (liked.has(v[0])) setLiked(v[0], false);
     next();
-    toast("Removed from your queue", () => { setBlocked(v[0], false); show(v, true); });
+    const currentSelection = selection;
+    toast("Removed from your queue", () => {
+      setBlocked(v[0], false);
+      if (selection === currentSelection) { ++selection; $("next").disabled = false; show(v, true); }
+    });
   };
   // Leaving for the YouTube app: remember what was playing so we can ask "Finished?" on return.
   const handoff = () => { if (video) store.set("pending", { id: video[0], title: video[1], mode: videoMode, eventKey: timelineCurrent, at: Date.now() }); };
@@ -1281,7 +1349,7 @@
     if (document.hidden) { if (syncTimer) sync(true); return; }   // send anything still waiting before the app sleeps
     renderWeek(); applyMode();   // refresh date + morning/afternoon greeting
     checkFinished(); checkUpdate(); sync();
-    if (autoMode() === lastAuto) return;
+    if (autoMode() === lastAuto) return expireFocus();
     mode = lastAuto = autoMode(); applyMode(); selectVideo();
   });
 
